@@ -216,7 +216,15 @@
         this.codes = EXAMPLES.slice();
         say('Back to the example recipes');
         list();
-      } else if (cmd === 'help') say('Commands: list, show <n>, add <code>, set <n> <code>, del <n>, reset');
+      } else if (cmd === 'info') {
+        // The pretend scale has whatever colour the page already has, so the demo never changes it
+        const accent = (typeof document !== 'undefined' &&
+          getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()) || '#26dbff';
+        say('name Demo scale');
+        say('firmware demo');
+        say(`accent ${accent.toUpperCase()}`);
+        say(`recipes ${this.codes.length} of ${MAX_RECIPES}`);
+      } else if (cmd === 'help') say('Commands: list, show <n>, add <code>, set <n> <code>, del <n>, reset, info');
       else say(`Unknown command '${line}'. Type help for the list`);
       return out;
     }

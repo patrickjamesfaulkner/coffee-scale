@@ -21,7 +21,7 @@
     --line: #3a3a3a;
     --text: #fff;
     --dim: #8c8c8c;
-    --accent: #26dbff;      /* the scale's default accent */
+    --accent: #26dbff;      /* the scale's accent: the default until the scale says otherwise */
     --on-accent: #000;
     --danger: #ff6b5e;
     --radius: 14px;
@@ -48,6 +48,7 @@
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 20px; }
   .brand { display: flex; align-items: center; gap: 10px; flex: none; }
   .brand svg { flex: none; }
+  .brand .ring { stroke: var(--accent); }
   .brand h1 { white-space: nowrap; }
   .pill {
     display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0;
@@ -174,7 +175,7 @@
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
         <circle cx="15" cy="15" r="15" fill="#141414"/>
-        <path d="M7.2 21.5 A9.5 9.5 0 1 1 22.8 21.5" fill="none" stroke="#26dbff" stroke-width="3" stroke-linecap="round"/>
+        <path class="ring" d="M7.2 21.5 A9.5 9.5 0 1 1 22.8 21.5" fill="none" stroke-width="3" stroke-linecap="round"/>
         <circle cx="15" cy="5.5" r="2.2" fill="#fff"/>
       </svg>
       <h1>Coffee Scale</h1>
@@ -300,6 +301,37 @@ let builderFromCode = false; // the form is being filled from the code: don't wr
 let builderUnit = 'C';       // the form's temperature unit (from the code it was filled from)
 
 // ---------------------------------------------------------------------------
+// The scale's accent colour: asked for on connecting, remembered for next time
+// ---------------------------------------------------------------------------
+function applyAccent(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  hex = hex.toLowerCase();
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const style = document.documentElement.style;
+  style.setProperty('--accent', hex);
+  style.setProperty('--on-accent', ((77 * r + 151 * g + 28 * b) >> 8) > 140 ? '#000' : '#fff');   // as the scale picks
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#000"/>' +
+    `<path d="M29.5 70.5 A29 29 0 1 1 70.5 70.5" fill="none" stroke="${hex}" stroke-width="9" stroke-linecap="round"/>` +
+    '<circle cx="50" cy="21" r="6.5" fill="#fff"/></svg>';
+  document.querySelector('link[rel="icon"]').href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  try { localStorage.setItem('accent', hex); } catch (e) { /* private browsing: just this visit */ }
+}
+
+async function loadInfo() {
+  try {
+    for (const line of await send('info')) {
+      const m = /^accent (#[0-9A-Fa-f]{6})$/.exec(line);
+      if (m) applyAccent(m[1]);
+    }
+  } catch (e) { /* keep the colour we have */ }
+}
+
+try {
+  const saved = localStorage.getItem('accent');
+  if (saved) applyAccent(saved);
+} catch (e) { /* no storage: the default colour */ }
+
+// ---------------------------------------------------------------------------
 // Connection
 // ---------------------------------------------------------------------------
 function setStatus(state) {
@@ -337,12 +369,14 @@ async function connect(demo) {
   }
   $('connectCard').hidden = true;
   $('recipesCard').hidden = false;
+  await loadInfo();
   await loadList();
 }
 
 async function reconnect() {
   try {
     await scale.connect(false);
+    await loadInfo();
     await loadList();
   } catch (e) {
     toast(connectError(e) || 'Not connected');

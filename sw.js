@@ -1,7 +1,7 @@
 // Keeps the page working without a signal: the network first, the saved copy if that fails
-const CACHE = 'coffee-scale-v1';
+const CACHE = 'coffee-scale-v2';
 const FILES = ['./', './index.html', './brewcode.js', './scale.js', './manifest.webmanifest', './icon.svg',
-               './icon-192.png', './icon-512.png'];
+               './icon-192.png', './icon-512.png', './icon-mono.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
 self.addEventListener('activate', (e) => e.waitUntil(
