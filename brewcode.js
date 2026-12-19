@@ -200,11 +200,11 @@
   const grams = (g) => `${Number.isInteger(g) ? g : +g.toFixed(1)} g`;
   // "V60 • 90°C", as on the scale
   const title = (r) => (r.temp > 0 ? `${r.brewer || 'Recipe'} • ${r.temp.toFixed(0)}°${r.tempUnit}` : r.brewer || 'Recipe');
-  // "250 g • 2:20 • 1:16.7", as in the scale's mode list
+  // "250 g • 2:20 • 1:16.7 ratio"
   function summary(r) {
     const steps = plan(r);
     const total = steps.length ? steps[steps.length - 1].end : 0;
-    return `${water(r).toFixed(0)} g • ${mmss(total)} • 1:${ratio(r).toFixed(1)}`;
+    return `${water(r).toFixed(0)} g • ${mmss(total)} • 1:${ratio(r).toFixed(1)} ratio`;
   }
 
   // A brew code from parts (the step-by-step form)
