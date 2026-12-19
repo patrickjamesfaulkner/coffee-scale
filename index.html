@@ -151,6 +151,7 @@
   .b-add button { flex: 1; }
   .unit { position: relative; }
   .unit input { padding-right: 34px; }
+  .unit.wide input { padding-right: 48px; }
   .unit::after { content: attr(data-unit); position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--dim); font-size: 14px; pointer-events: none; }
   table.ref { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 10px; }
   table.ref td { padding: 6px 4px; border-top: 1px solid var(--surface-2); vertical-align: top; }
@@ -227,8 +228,8 @@
       <summary>Build it step by step</summary>
       <div class="grid3">
         <label class="field"><span>Brewer</span><input id="bBrewer" placeholder="V60" autocomplete="off"></label>
-        <label class="field"><span>Water</span><span class="unit" data-unit="°C"><input id="bTemp" inputmode="decimal" placeholder="90"></span></label>
-        <label class="field"><span>Coffee</span><span class="unit" data-unit="g"><input id="bDose" inputmode="decimal" placeholder="15"></span></label>
+        <label class="field"><span>Water</span><span class="unit" data-unit="°C"><input id="bTemp" class="decimal" inputmode="decimal" placeholder="90"></span></label>
+        <label class="field"><span>Coffee</span><span class="unit" data-unit="g"><input id="bDose" class="decimal" inputmode="decimal" placeholder="15"></span></label>
       </div>
       <p class="dim small" style="margin: -4px 0 10px">Steps, in order. Pours add up: each one's grams are poured on top of the last.</p>
       <ul id="bSteps" class="b-steps"></ul>
@@ -236,10 +237,16 @@
         <button id="bAddPour" class="secondary" type="button">+ Pour</button>
         <button id="bAddWait" class="secondary" type="button">+ Wait</button>
       </div>
-      <div class="grid2">
-        <label class="field"><span>Finished by (total time)</span><input id="bDrawdown" placeholder="2:20" inputmode="numeric"></label>
-        <label class="field"><span>Notes for every pour</span><input id="bNotes" placeholder="swirl" autocomplete="off"></label>
+      <div class="field">
+        <span>Finished by: total brew time (optional)</span>
+        <div class="grid2">
+          <span class="unit wide" data-unit="min"><input id="bDrawMin" class="whole" inputmode="numeric" pattern="[0-9]*"
+                placeholder="2" aria-label="Finished by, minutes"></span>
+          <span class="unit" data-unit="s"><input id="bDrawSec" class="whole" inputmode="numeric" pattern="[0-9]*"
+                placeholder="20" aria-label="Finished by, seconds"></span>
+        </div>
       </div>
+      <label class="field"><span>Notes for every pour</span><input id="bNotes" placeholder="swirl" autocomplete="off"></label>
     </details>
 
     <details>
@@ -576,7 +583,9 @@ function addBuilderStep(kind, values = {}) {
     const wrap = el('span', 'unit');
     wrap.dataset.unit = unit;
     const input = el('input', cls);
-    input.inputMode = 'decimal';
+    const whole = cls.includes('whole');
+    input.inputMode = whole ? 'numeric' : 'decimal';
+    if (whole) input.pattern = '[0-9]*';
     input.placeholder = placeholder;
     input.setAttribute('aria-label', label);
     if (value !== undefined && value !== '') input.value = value;
@@ -584,10 +593,10 @@ function addBuilderStep(kind, values = {}) {
     return wrap;
   };
   if (kind === B.WAIT) {
-    li.append(num('secs', 's', '45', values.seconds, 'Wait, seconds'));
+    li.append(num('secs whole', 's', '45', values.seconds, 'Wait, seconds'));
   } else {
-    li.append(num('grams', 'g', '45', values.grams, 'Pour, grams'));
-    li.append(num('secs', 's', '10', values.seconds, 'Over, seconds'));
+    li.append(num('grams decimal', 'g', '45', values.grams, 'Pour, grams'));
+    li.append(num('secs whole', 's', '10', values.seconds, 'Over, seconds'));
   }
   const rm = el('button', 'icon-btn', '✕');
   rm.type = 'button';
@@ -614,11 +623,17 @@ function fromBuilder() {
   }));
   $('code').value = B.build({
     brewer: $('bBrewer').value, temp: $('bTemp').value, tempUnit: builderUnit, dose: $('bDose').value,
-    steps, drawdown: $('bDrawdown').value, notes: $('bNotes').value,
+    steps, drawdown: drawdownFromForm(), notes: $('bNotes').value,
   });
   builderFromCode = true;
   codeChanged();
   builderFromCode = false;
+}
+
+// The finish time from its minutes and seconds boxes, as m:ss ('' if both are empty)
+function drawdownFromForm() {
+  const m = $('bDrawMin').value, s = $('bDrawSec').value;
+  return m || s ? B.mmss((+m || 0) * 60 + (+s || 0)) : '';
 }
 
 function fillBuilder(r) {
@@ -629,9 +644,13 @@ function fillBuilder(r) {
   $('bDose').value = r.doseG > 0 ? +r.doseG.toFixed(1) : '';
   $('bNotes').value = r.notes;
   $('bSteps').textContent = '';
-  $('bDrawdown').value = '';
+  $('bDrawMin').value = '';
+  $('bDrawSec').value = '';
   for (const st of r.steps) {
-    if (st.kind === B.DRAWDOWN) $('bDrawdown').value = B.mmss(st.seconds);
+    if (st.kind === B.DRAWDOWN) {
+      $('bDrawMin').value = Math.floor(st.seconds / 60);
+      $('bDrawSec').value = st.seconds % 60;
+    }
     else addBuilderStep(st.kind, { grams: +st.grams.toFixed(1), seconds: st.seconds, note: st.note });
   }
 }
@@ -668,7 +687,24 @@ $('save').addEventListener('click', () => save(false));
 $('saveNew').addEventListener('click', () => save(true));
 $('bAddPour').addEventListener('click', () => { addBuilderStep(B.POUR); fromBuilder(); });
 $('bAddWait').addEventListener('click', () => { addBuilderStep(B.WAIT); fromBuilder(); });
-$('builder').addEventListener('input', (e) => { if (e.target.tagName === 'INPUT') fromBuilder(); });
+// Phone number pads offer only digits, '.' and ','. Times are whole minutes and seconds in
+// their own boxes, so anything else typed there is dropped; in weights and temperatures a
+// comma is a decimal point.
+function tidyNumber(input) {
+  let v = input.value;
+  if (input.classList.contains('whole')) v = v.replace(/\D/g, '');
+  else if (input.classList.contains('decimal')) {
+    v = v.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+    const dot = v.indexOf('.');
+    if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '');
+  }
+  if (v !== input.value) input.value = v;
+}
+$('builder').addEventListener('input', (e) => {
+  if (e.target.tagName !== 'INPUT') return;
+  tidyNumber(e.target);
+  fromBuilder();
+});
 $('builder').addEventListener('toggle', () => {
   if (!$('builder').open) return;
   const r = B.parse($('code').value);
