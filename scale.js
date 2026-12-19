@@ -11,7 +11,7 @@
   const PIECE = 20;                 // bytes per write: fits any Bluetooth packet size
   const REPLY_TIMEOUT_MS = 8000;
   const MAX_RECIPES = 12;
-  const CODE_MAX = 119;             // bytes in one brew code
+  const CODE_MAX = 159;             // bytes in one brew code
   const EXAMPLES = [
     'V60, 90C, 45(10):[45]:205(35):{2:20}',
     'Orea, 90C, 45(10):[45]:205(35):{2:00}, swirl pour',

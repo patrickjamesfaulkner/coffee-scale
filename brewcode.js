@@ -2,6 +2,7 @@
 // scale's recipe.cpp, so the page can preview a recipe before it's sent.
 //
 //   V60, 90C, 45(10):[45]:205(35):{2:20}, swirl pour
+//   "Ethiopia Guji", V60, 90C, 45(10):[45]:205(35):{2:20}
 //
 // tests/brewcode_check.js compares this with the C++ parser on thousands of codes.
 (function (root) {
@@ -12,12 +13,14 @@
   const DEFAULT_DOSE = 15;
   // The scale's text buffer sizes (each includes the terminator)
   const BREWER_SIZE = 20, NOTE_SIZE = 24, NOTES_SIZE = 48;
+  const NAME_MAX = 39;      // bytes of UTF-8
 
   const f32 = Math.fround;   // the scale works in 32-bit floats
   const isDigit = (c) => c >= '0' && c <= '9';
   const isAlpha = (c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
   const isWordChar = (c) => isAlpha(c) || isDigit(c) || c === '-' || c === "'" || c === '.' || c === '/' || c === '&';
   const isClose = (c) => c === ')' || c === ']' || c === '}';
+  const isQuote = (c) => c === '"' || c === '\u201c' || c === '\u201d';
 
   // Position in UTF-8 bytes, as the scale counts them (1-based in messages)
   function byteLength(s) {
@@ -50,7 +53,7 @@
     const s = String(code);
     let p = 0;
     let seenStep = false;
-    const r = { brewer: '', temp: 0, tempUnit: 'C', doseG: 0, steps: [], notes: '' };
+    const r = { name: '', brewer: '', temp: 0, tempUnit: 'C', doseG: 0, steps: [], notes: '' };
 
     const fail = (msg) => ({ ok: false, error: `${msg} at character ${byteLength(s.slice(0, p)) + 1}`, at: p });
     const skipSpace = () => { while (s[p] === ' ' || s[p] === '\t') p++; };
@@ -145,6 +148,24 @@
         return fail('Number needs a unit (C, g) or a pour time like 45(10)');
       }
 
+      if (isQuote(ch)) {                                      // the coffee's name: "Ethiopia Guji"
+        if (r.name) return fail('Only one name in quotes');
+        p++;
+        let start = p;
+        while (p < s.length && !isQuote(s[p])) p++;
+        if (p >= s.length) return fail('Expected closing quote');
+        while (start < p && s[start] === ' ') start++;
+        let end = p;
+        while (end > start && s[end - 1] === ' ') end--;
+        if (byteLength(s.slice(start, end)) > NAME_MAX) {
+          p = start;
+          return fail('Name too long');
+        }
+        r.name = s.slice(start, end);
+        p++;
+        continue;
+      }
+
       if (ch === '[' || ch === '{') {                         // wait [45], drawdown {2:20}
         p++;
         const st = addStep(ch === '[' ? WAIT : DRAWDOWN);
@@ -198,8 +219,13 @@
 
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const grams = (g) => `${Number.isInteger(g) ? g : +g.toFixed(1)} g`;
-  // "V60 • 90°C", as on the scale
-  const title = (r) => (r.temp > 0 ? `${r.brewer || 'Recipe'} • ${r.temp.toFixed(0)}°${r.tempUnit}` : r.brewer || 'Recipe');
+  // "Ethiopia Guji • V60 • 90°C", or "V60 • 90°C" with no name, as on the scale
+  function title(r) {
+    const parts = [r.name || r.brewer || 'Recipe'];
+    if (r.name && r.brewer) parts.push(r.brewer);
+    if (r.temp > 0) parts.push(`${r.temp.toFixed(0)}\u00b0${r.tempUnit}`);
+    return parts.join(' \u2022 ');
+  }
   // "250 g • 2:20 • 1:16.7 ratio"
   function summary(r) {
     const steps = plan(r);
@@ -209,8 +235,10 @@
 
   // A brew code from parts (the step-by-step form)
   // Steps with nothing filled in are left out.
-  function build({ brewer = '', temp = '', tempUnit = 'C', dose: d = '', steps = [], drawdown = '', notes = '' }) {
+  function build({ name = '', brewer = '', temp = '', tempUnit = 'C', dose: d = '', steps = [], drawdown = '', notes = '' }) {
     const parts = [];
+    const coffee = name.replace(/["\u201c\u201d]/g, '').trim();
+    if (coffee) parts.push(`"${coffee}"`);
     if (brewer.trim()) parts.push(brewer.trim());
     if (String(temp).trim()) parts.push(`${String(temp).trim()}${tempUnit}`);
     if (String(d).trim()) parts.push(`${String(d).trim()}g`);

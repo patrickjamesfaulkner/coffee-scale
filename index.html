@@ -221,17 +221,18 @@
     <label class="field">
       <span>Brew code</span>
       <textarea id="code" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
-                placeholder="V60, 90C, 45(10):[45]:205(35):{2:20}"></textarea>
+                placeholder='"Ethiopia Guji", V60, 90C, 45(10):[45]:205(35):{2:20}'></textarea>
     </label>
     <div id="codeMeta" class="code-meta"></div>
     <div id="preview" class="preview" aria-live="polite"></div>
 
     <details id="builder">
       <summary>Build it step by step</summary>
+      <label class="field"><span>Coffee name</span><input id="bName" placeholder="Ethiopia Guji" autocomplete="off"></label>
       <div class="grid3">
         <label class="field"><span>Brewer</span><input id="bBrewer" placeholder="V60" autocomplete="off"></label>
         <label class="field"><span>Water</span><span class="unit" data-unit="°C"><input id="bTemp" class="decimal" inputmode="decimal" placeholder="90"></span></label>
-        <label class="field"><span>Coffee</span><span class="unit" data-unit="g"><input id="bDose" class="decimal" inputmode="decimal" placeholder="15"></span></label>
+        <label class="field"><span>Dose</span><span class="unit" data-unit="g"><input id="bDose" class="decimal" inputmode="decimal" placeholder="15"></span></label>
       </div>
       <p class="dim small" style="margin: -4px 0 10px">Steps, in order. Pours add up: each one's grams are poured on top of the last.</p>
       <ul id="bSteps" class="b-steps"></ul>
@@ -254,6 +255,7 @@
     <details>
       <summary>How brew codes work</summary>
       <table class="ref">
+        <tr><td>"Ethiopia Guji"</td><td>The coffee's name, in quotes. Optional.</td></tr>
         <tr><td>V60</td><td>The brewer: words before the steps</td></tr>
         <tr><td>90C</td><td>Water temperature (194F works too)</td></tr>
         <tr><td>15g</td><td>The coffee the recipe is written for. Leave it out for 15 g.</td></tr>
@@ -527,7 +529,7 @@ function openEditor(rec) {
   } else {                               // a new recipe starts with the form open and one empty pour
     $('builder').open = true;
     $('code').value = '';
-    fillBuilder({ brewer: '', temp: 0, tempUnit: 'C', doseG: 0, notes: '', steps: [] });
+    fillBuilder({ name: '', brewer: '', temp: 0, tempUnit: 'C', doseG: 0, notes: '', steps: [] });
     addBuilderStep(B.POUR);
   }
   codeChanged();
@@ -657,7 +659,7 @@ function fromBuilder() {
     note: (li.querySelector('.note-in') || {}).value || '',
   }));
   $('code').value = B.build({
-    brewer: $('bBrewer').value, temp: $('bTemp').value, tempUnit: builderUnit, dose: $('bDose').value,
+    name: $('bName').value, brewer: $('bBrewer').value, temp: $('bTemp').value, tempUnit: builderUnit, dose: $('bDose').value,
     steps, drawdown: drawdownFromForm(), notes: $('bNotes').value,
   });
   builderFromCode = true;
@@ -672,6 +674,7 @@ function drawdownFromForm() {
 }
 
 function fillBuilder(r) {
+  $('bName').value = r.name || '';
   $('bBrewer').value = r.brewer;
   builderUnit = r.tempUnit || 'C';
   $('bTemp').parentElement.dataset.unit = `\u00b0${builderUnit}`;
