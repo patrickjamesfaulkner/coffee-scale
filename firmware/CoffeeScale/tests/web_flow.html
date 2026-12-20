@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Recipe page flow test</title>
+<!-- Runs the recipe page (../web/index.html) in demo mode through adding, editing, deleting
+     and resetting recipes, and writes the results into #out. Run with: make -C tests webflow -->
+<iframe id="page" src="../web/index.html?demo" style="width:390px;height:900px;border:0"></iframe>
+<pre id="out">running</pre>
+<script>
+const frame = document.getElementById('page');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+frame.onload = async () => {
+  const w = frame.contentWindow, d = w.document, $ = (id) => d.getElementById(id);
+  w.Element.prototype.scrollIntoView = function () {};
+  const log = [];
+  let failed = 0;
+  const check = (ok, what) => { log.push((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed++; };
+  const titles = () => [...d.querySelectorAll('.r-title')].map((e) => e.textContent);
+  const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  try {
+    await sleep(1200);
+    check(titles().join('|') === 'V60 • 90°C|Orea • 90°C', 'demo lists the two examples: ' + titles().join('|'));
+    check($('count').textContent === '2 of 12', 'count: ' + $('count').textContent);
+
+    // The scale's accent colour, remembered for next time; the demo never changes it
+    const css = (name) => w.getComputedStyle(d.documentElement).getPropertyValue(name).trim();
+    check(css('--accent') === '#26dbff', 'default accent: ' + css('--accent'));
+    w.applyAccent('#FF8800');
+    check(css('--accent') === '#ff8800' && css('--on-accent') === '#000' && w.localStorage.getItem('accent') === '#ff8800',
+          'a light accent, black text on buttons: ' + css('--accent') + ' / ' + css('--on-accent'));
+    check(d.querySelector('link[rel="icon"]').href.includes(encodeURIComponent('#ff8800')), 'the tab icon follows it');
+    w.applyAccent('#1030c0');
+    check(css('--on-accent') === '#fff', 'a dark accent, white text on buttons: ' + css('--on-accent'));
+    w.applyAccent('#ff8800');
+    w.applyAccent('not a colour');
+    check(css('--accent') === '#ff8800', 'nonsense is ignored');
+
+    $('newRecipe').click(); await sleep(100);
+    check(!$('editorCard').hidden && $('builder').open, 'a new recipe opens with the form');
+    check($('save').disabled, 'save is off while empty');
+    type($('bName'), 'Ethiopia "Guji"');
+    type($('bBrewer'), 'Kalita Wave'); type($('bTemp'), '92'); type($('bDose'), '20');
+    let rows = d.querySelectorAll('.b-step');
+    type(rows[0].querySelector('.grams'), '60'); type(rows[0].querySelector('.secs'), '10');
+    $('bAddWait').click(); rows = d.querySelectorAll('.b-step'); type(rows[1].querySelector('.secs'), '30');
+    $('bAddPour').click(); rows = d.querySelectorAll('.b-step');
+    type(rows[2].querySelector('.grams'), '260'); type(rows[2].querySelector('.secs'), '40');
+    type(rows[2].querySelector('.note-in'), 'static');
+    type($('bDrawMin'), '3'); type($('bDrawSec'), '0');
+    check($('code').value === '"Ethiopia Guji", Kalita Wave, 92C, 20g, 60(10):[30]:260(40 static):{3:00}', 'the form writes (quotes in the name dropped): ' + $('code').value);
+    check(/Bloom to 60 g in 10 s/.test($('preview').textContent) && /Drawdown, done by 3:00/.test($('preview').textContent),
+          'preview: ' + $('preview').textContent);
+    // Phone number pads: '.' and ',' can be typed anywhere
+    type(rows[0].querySelector('.secs'), '1.5');
+    check(rows[0].querySelector('.secs').value === '15', 'a "." in seconds is dropped: ' + rows[0].querySelector('.secs').value);
+    type(rows[0].querySelector('.secs'), '10');
+    type(rows[0].querySelector('.grams'), '60,5');
+    check(rows[0].querySelector('.grams').value === '60.5' && $('code').value.includes('60.5(10)'), 'a "," in grams is a decimal point: ' + $('code').value);
+    type(rows[0].querySelector('.grams'), '60');
+    type($('bDrawMin'), '2'); type($('bDrawSec'), '20');
+    check($('code').value.endsWith('{2:20}'), '2 min 20 s: ' + $('code').value);
+    type($('bDrawMin'), ''); type($('bDrawSec'), '150');
+    check($('code').value.endsWith('{2:30}'), '150 s is 2:30: ' + $('code').value);
+    type($('bDrawMin'), '3'); type($('bDrawSec'), '0');
+    check($('code').value === '"Ethiopia Guji", Kalita Wave, 92C, 20g, 60(10):[30]:260(40 static):{3:00}', 'back to: ' + $('code').value);
+    $('save').click(); await sleep(800);
+    check(titles().length === 3 && titles()[2] === 'Ethiopia Guji • Kalita Wave • 92°C', 'saved as recipe 3, named: ' + titles().join('|'));
+    check($('editorCard').hidden, 'the editor closes after saving');
+
+    $('newRecipe').click(); await sleep(50);
+    type($('code'), 'V60, 90C, 45(10):[45:205(35)');
+    check(/Expected wait time at character 21/.test($('preview').textContent) && $('preview').querySelector('mark'),
+          'a bad code shows where: ' + $('preview').textContent);
+    check($('save').disabled, 'save is off for a bad code');
+    type($('code'), 'Switch, 194F, 50(10):200(40)');
+    $('builder').open = true; $('builder').dispatchEvent(new w.Event('toggle'));
+    check($('bTemp').value === '194' && $('bTemp').parentElement.dataset.unit === '°F', 'the form keeps °F');
+    type($('code'), 'V60, 90C, 45(10):[45]:205(35):{2:20}');
+    check($('bDrawMin').value === '2' && $('bDrawSec').value === '20', 'the form reads 2:20 as 2 min 20 s: ' + $('bDrawMin').value + ' / ' + $('bDrawSec').value);
+    type($('code'), 'Switch, 194F, 50(10):200(40)');
+    type(d.querySelectorAll('.b-step')[1].querySelector('.secs'), '45');
+    check($('code').value === 'Switch, 194F, 50(10):200(45)', 'editing the form keeps °F: ' + $('code').value);
+    type($('code'), 'x'.repeat(10) + ', ' + '10(5):'.repeat(26));
+    check($('codeMeta').classList.contains('over') && $('save').disabled, 'too long: ' + $('codeMeta').textContent);
+    $('closeEditor').click();
+
+    // Editing recipe 3 while recipe 1 is deleted: the edit follows its recipe to number 2
+    d.querySelectorAll('.recipe-head')[2].click();
+    d.querySelectorAll('.recipe')[2].querySelector('.row-actions .secondary').click(); await sleep(50);
+    check($('editorTitle').textContent === 'Edit recipe 3', 'edit opens: ' + $('editorTitle').textContent);
+    check($('bName').value === 'Ethiopia Guji', 'the form has its name: ' + $('bName').value);
+    type($('code'), 'Kalita Wave, 92C, 20g, 60(10):[30]:260(40 static):{3:10}');
+    d.querySelectorAll('.recipe-head')[0].click();
+    const del = d.querySelectorAll('.recipe')[0].querySelector('.danger');
+    del.click();
+    check(del.textContent === 'Tap again to delete', 'delete asks twice');
+    del.click(); await sleep(800);
+    check(titles().join('|') === 'Orea • 90°C|Ethiopia Guji • Kalita Wave • 92°C', 'deleted recipe 1: ' + titles().join('|'));
+    check($('editorTitle').textContent === 'Edit recipe 2', 'the edit followed: ' + $('editorTitle').textContent);
+    $('save').click(); await sleep(800);
+    const codes = [...d.querySelectorAll('.recipe .code')].map((e) => e.textContent);
+    check(codes.length === 2 && codes[1].endsWith('{3:10}') && codes[0].startsWith('Orea'), 'saved in place: ' + codes.join(' | '));
+
+    d.querySelectorAll('.recipe-head')[0].click();
+    d.querySelectorAll('.recipe')[0].querySelector('.row-actions .secondary').click(); await sleep(50);
+    type($('code'), 'Orea, 92C, 45(10):[45]:205(35):{2:00}, swirl pour');
+    $('saveNew').click(); await sleep(800);
+    check(titles().join('|') === 'Orea • 90°C|Kalita Wave • 92°C|Orea • 92°C', 'save as new: ' + titles().join('|'));
+
+    $('reset').click(); $('reset').click(); await sleep(900);
+    check(titles().join('|') === 'V60 • 90°C|Orea • 90°C', 'reset: ' + titles().join('|'));
+
+    $('disconnect').click(); await sleep(50);
+    check(!$('lostBanner').hidden && $('newRecipe').disabled && $('statusText').textContent === 'Disconnected', 'disconnected');
+    $('reconnect').click(); await sleep(1200);
+    check($('lostBanner').hidden && !$('newRecipe').disabled && titles().length === 2, 'reconnected');
+    check(css('--accent') === '#ff8800', 'reconnecting to the demo kept the colour: ' + css('--accent'));
+  } catch (e) {
+    check(false, 'threw: ' + e.message);
+  }
+  document.getElementById('out').textContent = `${log.join('\n')}\n\n${log.length - failed} passed, ${failed} failed`;
+};
+</script>

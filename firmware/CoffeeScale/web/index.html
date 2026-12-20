@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coffee Scale</title>
+<meta name="description" content="Add, edit and delete the brew recipes on your coffee scale, over Bluetooth.">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #000;
+    --surface: #141414;
+    --surface-2: #1d1d1d;
+    --pressed: #2a2a2a;
+    --line: #3a3a3a;
+    --text: #fff;
+    --dim: #8c8c8c;
+    --accent: #26dbff;      /* the scale's accent: the default until the scale says otherwise */
+    --on-accent: #000;
+    --danger: #ff6b5e;
+    --radius: 14px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;   /* even-width digits: the colon in 1:16.7 stays clear */
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 40px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: 0.2px; }
+  h2 { font-size: 13px; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; color: var(--dim); margin: 0; }
+  p { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 20px; }
+  .brand { display: flex; align-items: center; gap: 10px; flex: none; }
+  .brand svg { flex: none; }
+  .brand .ring { stroke: var(--accent); }
+  .brand h1 { white-space: nowrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0;
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px;
+    font-size: 13px; color: var(--dim);
+  }
+  .pill::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .pill span { overflow: hidden; text-overflow: ellipsis; }
+  .pill.on { color: var(--text); }
+  .pill.on::before { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .pill.busy::before { background: var(--dim); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.2; } }
+
+  .card { background: var(--surface); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 10px; }
+  .dim { color: var(--dim); }
+  .small { font-size: 13px; }
+
+  .primary, .secondary {
+    border-radius: 999px; padding: 12px 22px; font-weight: 600; min-height: 48px;
+  }
+  .primary { background: var(--accent); color: var(--on-accent); border: 0; }
+  .primary:active:not(:disabled) { opacity: 0.75; }
+  .secondary { background: transparent; border: 1px solid var(--line); color: var(--text); }
+  .secondary:active:not(:disabled) { background: var(--pressed); }
+  .danger { color: var(--danger); }
+  .secondary.danger.armed { background: var(--danger); border-color: var(--danger); color: #000; }
+  .wide { width: 100%; }
+  .link { background: none; border: 0; color: var(--dim); padding: 10px 4px; text-decoration: underline; text-underline-offset: 3px; }
+  .icon-btn { background: none; border: 0; color: var(--dim); width: 40px; height: 40px; border-radius: 50%; font-size: 18px; }
+  .icon-btn:active { background: var(--pressed); }
+
+  .steps { margin: 12px 0 18px; padding-left: 22px; color: var(--text); }
+  .steps li { margin: 6px 0; }
+  .steps b { font-weight: 600; }
+  .msg { margin-top: 12px; font-size: 14px; min-height: 1.45em; }
+  .msg.bad { color: var(--danger); }
+  .msg.good { color: var(--accent); }
+  .center { text-align: center; }
+
+  .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
+
+  /* Recipes */
+  .recipes { list-style: none; margin: 0 0 14px; padding: 0; }
+  .recipe { background: var(--surface); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; }
+  .recipe-head {
+    width: 100%; display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 2px 10px;
+    background: none; border: 0; padding: 14px 16px; text-align: left;
+  }
+  .recipe-head:active { background: var(--pressed); }
+  .num { grid-row: span 2; color: var(--dim); font-size: 14px; }
+  .r-title { font-weight: 500; font-size: 17px; overflow-wrap: anywhere; }
+  .r-meta { grid-column: 2; color: var(--dim); font-size: 14px; }
+  .chev { grid-row: 1 / span 2; grid-column: 3; color: var(--dim); transition: transform 0.15s; }
+  .recipe-head[aria-expanded="true"] .chev { transform: rotate(90deg); color: var(--accent); }
+  .recipe-body { padding: 0 16px 16px 54px; }
+  .timeline { list-style: none; margin: 0 0 12px; padding: 0; font-size: 15px; }
+  .timeline li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; padding: 3px 0; }
+  .timeline .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+  .timeline .note { color: var(--accent); }
+  .code {
+    display: block; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color: var(--dim); background: var(--bg); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere;
+  }
+  .row-actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .row-actions button { flex: 1; min-width: 120px; }
+
+  /* Editor */
+  .field { display: block; margin-bottom: 14px; }
+  .field > span { display: block; font-size: 13px; color: var(--dim); margin-bottom: 6px; }
+  input, textarea, select {
+    width: 100%; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; min-height: 46px;
+  }
+  textarea { font: 16px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  .code-meta { display: flex; justify-content: flex-end; font-size: 12px; color: var(--dim); margin: -8px 2px 10px; }
+  .code-meta.over { color: var(--danger); }
+  .preview { border-left: 3px solid var(--line); padding: 4px 0 4px 14px; margin: 4px 0 16px; min-height: 48px; }
+  .preview.ok { border-color: var(--accent); }
+  .preview.bad { border-color: var(--danger); }
+  .preview .p-title { font-weight: 500; font-size: 17px; }
+  .preview .err { color: var(--danger); font-size: 14px; margin-bottom: 6px; }
+  .preview mark { background: var(--danger); color: #000; border-radius: 2px; padding: 0 1px; }
+  .preview .code { margin-top: 4px; }
+
+  details { border-top: 1px solid var(--line); padding: 4px 0; }
+  details:last-of-type { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  summary { cursor: pointer; padding: 10px 0; color: var(--text); font-weight: 500; list-style: none; display: flex; justify-content: space-between; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--dim); font-size: 20px; line-height: 1; }
+  details[open] summary::after { content: "\2212"; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+  .b-steps { list-style: none; margin: 0 0 10px; padding: 0; }
+  .b-step { display: grid; grid-template-columns: 58px 1fr 1fr 40px; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .b-step.wait { grid-template-columns: 58px 1fr 40px; }
+  .b-step .kind { font-size: 14px; color: var(--dim); }
+  .b-step .note-in { grid-column: 2 / span 2; }
+  .b-add { display: flex; gap: 10px; margin-bottom: 14px; }
+  .b-add button { flex: 1; }
+  .unit { position: relative; }
+  .unit input { padding-right: 34px; }
+  .unit.wide input { padding-right: 48px; }
+  .unit::after { content: attr(data-unit); position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--dim); font-size: 14px; pointer-events: none; }
+  table.ref { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 10px; }
+  table.ref td { padding: 6px 4px; border-top: 1px solid var(--surface-2); vertical-align: top; }
+  table.ref td:first-child { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--accent); white-space: nowrap; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px;
+    font-size: 14px; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; max-width: calc(100% - 32px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  footer { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+        <circle cx="15" cy="15" r="15" fill="#141414"/>
+        <path class="ring" d="M7.2 21.5 A9.5 9.5 0 1 1 22.8 21.5" fill="none" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="15" cy="5.5" r="2.2" fill="#fff"/>
+      </svg>
+      <h1>Coffee Scale</h1>
+    </div>
+    <span id="status" class="pill" role="status"><span id="statusText">Not connected</span></span>
+  </header>
+
+  <!-- Before connecting -->
+  <section id="connectCard" class="card">
+    <h2>Connect to your scale</h2>
+    <ol class="steps">
+      <li>On the scale, tap the mode label at the top, then <b>Add from phone</b> at the bottom of the list.</li>
+      <li>Tap <b>Connect</b> below and choose <b>Coffee Scale</b>.</li>
+    </ol>
+    <div id="unsupported" class="msg bad" hidden>
+      This browser can't use Bluetooth. Open this page in <b>Chrome</b> on Android, or Chrome or Edge on a computer.
+      Safari and Firefox don't support it.
+    </div>
+    <button id="connect" class="primary wide">Connect</button>
+    <p id="connectMsg" class="msg" aria-live="polite"></p>
+    <p class="center"><button id="demo" class="link">No scale to hand? Try the demo</button></p>
+  </section>
+
+  <!-- Connected -->
+  <section id="recipesCard" hidden>
+    <div id="lostBanner" class="banner" hidden>
+      <span class="small">Disconnected. Open <b>Add from phone</b> on the scale, then reconnect.</span>
+      <button id="reconnect" class="secondary">Reconnect</button>
+    </div>
+    <div class="section-head"><h2>On the scale</h2><span id="count" class="dim small"></span></div>
+    <ul id="recipes" class="recipes" aria-live="polite"></ul>
+    <p id="listMsg" class="msg" aria-live="polite"></p>
+    <button id="newRecipe" class="primary wide">+ New recipe</button>
+    <p id="fullMsg" class="msg dim small center" hidden>The scale holds 12 recipes. Delete one to add another.</p>
+  </section>
+
+  <!-- Adding or editing -->
+  <section id="editorCard" class="card" hidden>
+    <div class="section-head" style="margin: 0 0 14px">
+      <h2 id="editorTitle">New recipe</h2>
+      <button id="closeEditor" class="icon-btn" aria-label="Close">&#x2715;</button>
+    </div>
+    <label class="field">
+      <span>Brew code</span>
+      <textarea id="code" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
+                placeholder='"Ethiopia Guji", V60, 90C, 45(10):[45]:205(35):{2:20}'></textarea>
+    </label>
+    <div id="codeMeta" class="code-meta"></div>
+    <div id="preview" class="preview" aria-live="polite"></div>
+
+    <details id="builder">
+      <summary>Build it step by step</summary>
+      <label class="field"><span>Coffee name</span><input id="bName" placeholder="Ethiopia Guji" autocomplete="off"></label>
+      <div class="grid3">
+        <label class="field"><span>Brewer</span><input id="bBrewer" placeholder="V60" autocomplete="off"></label>
+        <label class="field"><span>Water</span><span class="unit" data-unit="°C"><input id="bTemp" class="decimal" inputmode="decimal" placeholder="90"></span></label>
+        <label class="field"><span>Dose</span><span class="unit" data-unit="g"><input id="bDose" class="decimal" inputmode="decimal" placeholder="15"></span></label>
+      </div>
+      <p class="dim small" style="margin: -4px 0 10px">Steps, in order. Pours add up: each one's grams are poured on top of the last.</p>
+      <ul id="bSteps" class="b-steps"></ul>
+      <div class="b-add">
+        <button id="bAddPour" class="secondary" type="button">+ Pour</button>
+        <button id="bAddWait" class="secondary" type="button">+ Wait</button>
+      </div>
+      <div class="field">
+        <span>Finished by: total brew time (optional)</span>
+        <div class="grid2">
+          <span class="unit wide" data-unit="min"><input id="bDrawMin" class="whole" inputmode="numeric" pattern="[0-9]*"
+                placeholder="2" aria-label="Finished by, minutes"></span>
+          <span class="unit" data-unit="s"><input id="bDrawSec" class="whole" inputmode="numeric" pattern="[0-9]*"
+                placeholder="20" aria-label="Finished by, seconds"></span>
+        </div>
+      </div>
+      <label class="field"><span>Notes for every pour</span><input id="bNotes" placeholder="swirl" autocomplete="off"></label>
+    </details>
+
+    <details>
+      <summary>How brew codes work</summary>
+      <table class="ref">
+        <tr><td>"Ethiopia Guji"</td><td>The coffee's name, in quotes. Optional.</td></tr>
+        <tr><td>V60</td><td>The brewer: words before the steps</td></tr>
+        <tr><td>90C</td><td>Water temperature (194F works too)</td></tr>
+        <tr><td>15g</td><td>The coffee the recipe is written for. Leave it out for 15 g.</td></tr>
+        <tr><td>45(10)</td><td>Pour 45 g over 10 seconds. Pours add up.</td></tr>
+        <tr><td>45(10 swirl)</td><td>A note for that pour</td></tr>
+        <tr><td>[45]</td><td>Wait 45 seconds. [1:05] works too.</td></tr>
+        <tr><td>{2:20}</td><td>Drawdown: the brew is finished at 2:20</td></tr>
+        <tr><td>, swirl</td><td>Words after the steps: a note for every pour</td></tr>
+      </table>
+      <p class="dim small" style="margin-bottom: 10px">Steps are joined with <code>:</code>. On the scale, the pours scale to the coffee you weigh; the times stay as written.</p>
+    </details>
+
+    <div class="row-actions">
+      <button id="save" class="primary">Save to scale</button>
+      <button id="saveNew" class="secondary" hidden>Save as new</button>
+    </div>
+    <p id="saveMsg" class="msg" aria-live="polite"></p>
+  </section>
+
+  <footer>
+    <button id="disconnect" class="link" hidden>Disconnect</button>
+    <button id="reset" class="link danger" hidden>Reset to the two examples</button>
+  </footer>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="brewcode.js"></script>
+<script src="scale.js"></script>
+<script>
+'use strict';
+const B = window.BrewCode;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+let scale = null;            // BluetoothScale or DemoScale
+let recipes = [];            // [{ n, code }] as on the scale
+let editing = null;          // recipe number being edited, or null for a new one
+let busy = false;
+let builderFromCode = false; // the form is being filled from the code: don't write it back
+let builderUnit = 'C';       // the form's temperature unit (from the code it was filled from)
+
+// ---------------------------------------------------------------------------
+// The scale's accent colour: asked for on connecting, remembered for next time
+// ---------------------------------------------------------------------------
+function applyAccent(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  hex = hex.toLowerCase();
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const style = document.documentElement.style;
+  style.setProperty('--accent', hex);
+  style.setProperty('--on-accent', ((77 * r + 151 * g + 28 * b) >> 8) > 140 ? '#000' : '#fff');   // as the scale picks
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#000"/>' +
+    `<path d="M29.5 70.5 A29 29 0 1 1 70.5 70.5" fill="none" stroke="${hex}" stroke-width="9" stroke-linecap="round"/>` +
+    '<circle cx="50" cy="21" r="6.5" fill="#fff"/></svg>';
+  document.querySelector('link[rel="icon"]').href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  try { localStorage.setItem('accent', hex); } catch (e) { /* private browsing: just this visit */ }
+}
+
+async function loadInfo() {
+  try {
+    for (const line of await send('info')) {
+      const m = /^accent (#[0-9A-Fa-f]{6})$/.exec(line);
+      if (m) applyAccent(m[1]);
+    }
+  } catch (e) { /* keep the colour we have */ }
+}
+
+try {
+  const saved = localStorage.getItem('accent');
+  if (saved) applyAccent(saved);
+} catch (e) { /* no storage: the default colour */ }
+
+// ---------------------------------------------------------------------------
+// Connection
+// ---------------------------------------------------------------------------
+function setStatus(state) {
+  const s = $('status');
+  s.className = 'pill';
+  if (state === 'connected') s.classList.add('on');
+  else if (state === 'connecting') s.classList.add('busy');
+  $('statusText').textContent = state === 'connected' ? scale.name : state === 'connecting' ? 'Connecting\u2026'
+                              : state === 'disconnected' ? 'Disconnected' : 'Not connected';
+  const connected = state === 'connected';
+  $('lostBanner').hidden = connected || !scale || state === 'connecting';
+  $('disconnect').hidden = !connected;
+  $('reset').hidden = !connected;
+  updateButtons();
+}
+
+function connectError(e) {
+  if (e && e.name === 'NotFoundError' && /cancel/i.test(e.message)) return '';   // closed the picker
+  const m = (e && e.message) || String(e);
+  if (/adapter|bluetooth is (off|disabled)|not available/i.test(m)) return 'Turn on Bluetooth on this phone, then try again.';
+  return `Couldn't connect: ${m}. Is Add from phone open on the scale?`;
+}
+
+async function connect(demo) {
+  $('connectMsg').textContent = '';
+  const s = demo ? new Scale.DemoScale() : scale && !(scale instanceof Scale.DemoScale) ? scale : new Scale.BluetoothScale();
+  s.onstate = setStatus;
+  scale = s;
+  try {
+    await s.connect(true);
+  } catch (e) {
+    $('connectMsg').textContent = connectError(e);
+    $('connectMsg').className = 'msg bad';
+    return;
+  }
+  $('connectCard').hidden = true;
+  $('recipesCard').hidden = false;
+  await loadInfo();
+  await loadList();
+}
+
+async function reconnect() {
+  try {
+    await scale.connect(false);
+    await loadInfo();
+    await loadList();
+  } catch (e) {
+    toast(connectError(e) || 'Not connected');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Recipes
+// ---------------------------------------------------------------------------
+async function send(cmd) {
+  busy = true;
+  updateButtons();
+  try { return await scale.command(cmd); }
+  finally { busy = false; updateButtons(); }
+}
+
+async function loadList() {
+  try {
+    recipes = Scale.parseList(await send('list'));
+    $('listMsg').textContent = '';
+  } catch (e) {
+    $('listMsg').textContent = e.message;
+    $('listMsg').className = 'msg bad';
+  }
+  renderList();
+}
+
+function stepLines(r, ul) {
+  const steps = B.plan(r);
+  const pours = steps.filter((p) => p.kind === B.POUR).length;
+  const firstPour = steps.findIndex((p) => p.kind === B.POUR);
+  steps.forEach((p, i) => {
+    const li = el('li');
+    li.append(el('span', 't', B.mmss(p.start)));
+    const what = el('span');
+    if (p.kind === B.POUR) {
+      const bloom = i === firstPour && pours > 1 && steps[i + 1] && steps[i + 1].kind === B.WAIT;   // as the scale labels it
+      what.textContent = `${bloom ? 'Bloom' : 'Pour'} to ${p.toG.toFixed(0)} g in ${p.end - p.start} s`;
+      if (p.note) { what.append(' '); what.append(el('span', 'note', p.note)); }
+    } else if (p.kind === B.WAIT) {
+      what.textContent = `Wait ${p.end - p.start} s`;
+    } else {
+      what.textContent = `Drawdown, done by ${B.mmss(p.end)}`;
+    }
+    li.append(what);
+    ul.append(li);
+  });
+}
+
+function renderList() {
+  const ul = $('recipes');
+  ul.textContent = '';
+  if (!recipes.length) ul.append(el('li', 'dim center small', 'No recipes on the scale yet.'));
+  for (const rec of recipes) {
+    const r = B.parse(rec.code);
+    const li = el('li', 'recipe');
+    const head = el('button', 'recipe-head');
+    head.setAttribute('aria-expanded', 'false');
+    head.append(el('span', 'num', rec.n));
+    head.append(el('span', 'r-title', r.ok ? B.title(r) : rec.code));
+    const chev = el('span', 'chev', '›');
+    chev.setAttribute('aria-hidden', 'true');
+    head.append(chev);
+    head.append(el('span', 'r-meta', r.ok ? B.summary(r) : r.error));
+    const body = el('div', 'recipe-body');
+    body.hidden = true;
+    if (r.ok) {
+      const tl = el('ol', 'timeline');
+      stepLines(r, tl);
+      body.append(tl);
+      const d = r.doseG > 0 ? r.doseG : B.DEFAULT_DOSE;
+      body.append(el('p', 'dim small', `Written for ${+d.toFixed(1)} g of coffee: the scale scales the pours to what you weigh.`));
+    }
+    const code = el('code', 'code', rec.code);
+    code.style.marginTop = '10px';
+    body.append(code);
+    const acts = el('div', 'row-actions');
+    const edit = el('button', 'secondary', 'Edit');
+    edit.addEventListener('click', () => openEditor(rec));
+    const del = el('button', 'secondary danger', 'Delete');
+    del.addEventListener('click', () => confirmThen(del, 'Tap again to delete', () => deleteRecipe(rec)));
+    acts.append(edit, del);
+    body.append(acts);
+    head.addEventListener('click', () => {
+      const open = head.getAttribute('aria-expanded') !== 'true';
+      head.setAttribute('aria-expanded', String(open));
+      body.hidden = !open;
+    });
+    li.append(head, body);
+    ul.append(li);
+  }
+  $('count').textContent = `${recipes.length} of ${Scale.MAX_RECIPES}`;
+  $('fullMsg').hidden = recipes.length < Scale.MAX_RECIPES;
+  updateButtons();
+}
+
+// A destructive button needs a second tap within 3 s
+function confirmThen(btn, prompt, action) {
+  if (btn.classList.contains('armed')) {
+    clearTimeout(btn._disarm);
+    btn.classList.remove('armed');
+    btn.textContent = btn._label;
+    action();
+    return;
+  }
+  btn._label = btn.textContent;
+  btn.classList.add('armed');
+  btn.textContent = prompt;
+  btn._disarm = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = btn._label; }, 3000);
+}
+
+async function deleteRecipe(rec) {
+  try {
+    const reply = await send(`del ${rec.n}`);
+    toast(reply[0] && /^Deleted/.test(reply[0]) ? 'Deleted' : reply[0] || 'Done');
+    if (editing === rec.n) closeEditor();
+    else if (editing > rec.n) {                 // the one being edited moved up a place
+      editing--;
+      $('editorTitle').textContent = `Edit recipe ${editing}`;
+    }
+  } catch (e) { toast(e.message); }
+  await loadList();
+}
+
+async function resetRecipes() {
+  try {
+    await send('reset');
+    toast('Back to the two examples');
+    closeEditor();
+  } catch (e) { toast(e.message); }
+  await loadList();
+}
+
+// ---------------------------------------------------------------------------
+// Editor
+// ---------------------------------------------------------------------------
+function openEditor(rec) {
+  editing = rec ? rec.n : null;
+  $('editorTitle').textContent = rec ? `Edit recipe ${rec.n}` : 'New recipe';
+  $('saveNew').hidden = !rec;
+  $('saveMsg').textContent = '';
+  $('editorCard').hidden = false;
+  if (rec) {
+    $('builder').open = false;
+    $('code').value = rec.code;
+    const r = B.parse(rec.code);
+    if (r.ok) fillBuilder(r);
+  } else {                               // a new recipe starts with the form open and one empty pour
+    $('builder').open = true;
+    $('code').value = '';
+    fillBuilder({ name: '', brewer: '', temp: 0, tempUnit: 'C', doseG: 0, notes: '', steps: [] });
+    addBuilderStep(B.POUR);
+  }
+  codeChanged();
+  $('editorCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function closeEditor() {
+  $('editorCard').hidden = true;
+  editing = null;
+}
+
+const byteLength = (s) => new TextEncoder().encode(s).length;
+
+function codeChanged() {
+  const code = $('code').value.replace(/[\r\n]+/g, ' ').trim();
+  const len = byteLength(code);
+  const meta = $('codeMeta');
+  meta.textContent = code ? `${len} of ${Scale.CODE_MAX} characters` : '';
+  meta.classList.toggle('over', len > Scale.CODE_MAX);
+  const pv = $('preview');
+  pv.textContent = '';
+  pv.className = 'preview';
+  if (!code) {
+    pv.append(el('p', 'dim small', 'Type a brew code, or build one step by step below.'));
+  } else {
+    const r = B.parse(code);
+    if (r.ok) {
+      pv.classList.add('ok');
+      pv.append(el('div', 'p-title', B.title(r)));
+      pv.append(el('div', 'dim small', B.summary(r)));
+      const tl = el('ol', 'timeline');
+      tl.style.marginTop = '8px';
+      stepLines(r, tl);
+      pv.append(tl);
+      if (!builderFromCode && !$('builder').open) fillBuilder(r);
+    } else {
+      pv.classList.add('bad');
+      pv.append(el('div', 'err', r.error));
+      if (r.at !== undefined) {
+        const c = el('code', 'code');
+        c.append(code.slice(0, r.at));
+        c.append(el('mark', '', code[r.at] || ' '));
+        c.append(code.slice(r.at + 1));
+        pv.append(c);
+      }
+    }
+  }
+  updateButtons();
+}
+
+function codeOk() {
+  const code = $('code').value.replace(/[\r\n]+/g, ' ').trim();
+  return code && byteLength(code) <= Scale.CODE_MAX && B.parse(code).ok ? code : '';
+}
+
+async function save(asNew) {
+  const code = codeOk();
+  if (!code) return;
+  const msg = $('saveMsg');
+  msg.textContent = 'Saving…';
+  msg.className = 'msg dim';
+  try {
+    const cmd = editing && !asNew ? `set ${editing} ${code}` : `add ${code}`;
+    const reply = await send(cmd);
+    const first = reply[0] || '';
+    if (/^(Added|Saved)/.test(first)) {
+      toast(first.replace(/^Added as/, 'Saved as'));
+      closeEditor();
+      await loadList();
+    } else {
+      msg.textContent = first || 'The scale didn’t say';
+      msg.className = 'msg bad';
+    }
+  } catch (e) {
+    msg.textContent = e.message;
+    msg.className = 'msg bad';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Step-by-step form: writes the brew code as you go
+// ---------------------------------------------------------------------------
+function addBuilderStep(kind, values = {}) {
+  const li = el('li', `b-step ${kind === B.WAIT ? 'wait' : 'pour'}`);
+  li.dataset.kind = kind;
+  li.append(el('span', 'kind', kind === B.WAIT ? 'Wait' : 'Pour'));
+  const num = (cls, unit, placeholder, value, label) => {
+    const wrap = el('span', 'unit');
+    wrap.dataset.unit = unit;
+    const input = el('input', cls);
+    const whole = cls.includes('whole');
+    input.inputMode = whole ? 'numeric' : 'decimal';
+    if (whole) input.pattern = '[0-9]*';
+    input.placeholder = placeholder;
+    input.setAttribute('aria-label', label);
+    if (value !== undefined && value !== '') input.value = value;
+    wrap.append(input);
+    return wrap;
+  };
+  if (kind === B.WAIT) {
+    li.append(num('secs whole', 's', '45', values.seconds, 'Wait, seconds'));
+  } else {
+    li.append(num('grams decimal', 'g', '45', values.grams, 'Pour, grams'));
+    li.append(num('secs whole', 's', '10', values.seconds, 'Over, seconds'));
+  }
+  const rm = el('button', 'icon-btn', '✕');
+  rm.type = 'button';
+  rm.setAttribute('aria-label', 'Remove this step');
+  rm.addEventListener('click', () => { li.remove(); fromBuilder(); });
+  li.append(rm);
+  if (kind === B.POUR) {
+    const note = el('input', 'note-in');
+    note.placeholder = 'Note, e.g. swirl';
+    note.setAttribute('aria-label', 'Note for this pour');
+    if (values.note) note.value = values.note;
+    li.append(el('span'));
+    li.append(note);
+  }
+  $('bSteps').append(li);
+}
+
+function fromBuilder() {
+  const steps = [...$('bSteps').children].map((li) => ({
+    kind: li.dataset.kind,
+    grams: (li.querySelector('.grams') || {}).value || '',
+    seconds: li.querySelector('.secs').value || '',
+    note: (li.querySelector('.note-in') || {}).value || '',
+  }));
+  $('code').value = B.build({
+    name: $('bName').value, brewer: $('bBrewer').value, temp: $('bTemp').value, tempUnit: builderUnit, dose: $('bDose').value,
+    steps, drawdown: drawdownFromForm(), notes: $('bNotes').value,
+  });
+  builderFromCode = true;
+  codeChanged();
+  builderFromCode = false;
+}
+
+// The finish time from its minutes and seconds boxes, as m:ss ('' if both are empty)
+function drawdownFromForm() {
+  const m = $('bDrawMin').value, s = $('bDrawSec').value;
+  return m || s ? B.mmss((+m || 0) * 60 + (+s || 0)) : '';
+}
+
+function fillBuilder(r) {
+  $('bName').value = r.name || '';
+  $('bBrewer').value = r.brewer;
+  builderUnit = r.tempUnit || 'C';
+  $('bTemp').parentElement.dataset.unit = `\u00b0${builderUnit}`;
+  $('bTemp').value = r.temp > 0 ? +r.temp.toFixed(1) : '';
+  $('bDose').value = r.doseG > 0 ? +r.doseG.toFixed(1) : '';
+  $('bNotes').value = r.notes;
+  $('bSteps').textContent = '';
+  $('bDrawMin').value = '';
+  $('bDrawSec').value = '';
+  for (const st of r.steps) {
+    if (st.kind === B.DRAWDOWN) {
+      $('bDrawMin').value = Math.floor(st.seconds / 60);
+      $('bDrawSec').value = st.seconds % 60;
+    }
+    else addBuilderStep(st.kind, { grams: +st.grams.toFixed(1), seconds: st.seconds, note: st.note });
+  }
+}
+
+// ---------------------------------------------------------------------------
+function updateButtons() {
+  const connected = !!(scale && scale.connected);
+  $('newRecipe').disabled = !connected || busy || recipes.length >= Scale.MAX_RECIPES;
+  const ok = !!codeOk();
+  $('save').disabled = !connected || busy || !ok;
+  $('saveNew').disabled = !connected || busy || !ok || recipes.length >= Scale.MAX_RECIPES;
+  document.querySelectorAll('.recipe .row-actions button').forEach((b) => { b.disabled = !connected || busy; });
+  $('reset').disabled = !connected || busy;
+}
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(t._hide);
+  t._hide = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ---------------------------------------------------------------------------
+$('connect').addEventListener('click', () => connect(false));
+$('demo').addEventListener('click', () => connect(true));
+$('reconnect').addEventListener('click', reconnect);
+$('disconnect').addEventListener('click', () => scale && scale.disconnect());
+$('reset').addEventListener('click', (e) => confirmThen(e.target, 'Tap again to reset', resetRecipes));
+$('newRecipe').addEventListener('click', () => openEditor(null));
+$('closeEditor').addEventListener('click', closeEditor);
+$('code').addEventListener('input', () => { codeChanged(); syncBuilderIfOpen(); });
+$('save').addEventListener('click', () => save(false));
+$('saveNew').addEventListener('click', () => save(true));
+$('bAddPour').addEventListener('click', () => { addBuilderStep(B.POUR); fromBuilder(); });
+$('bAddWait').addEventListener('click', () => { addBuilderStep(B.WAIT); fromBuilder(); });
+// Phone number pads offer only digits, '.' and ','. Times are whole minutes and seconds in
+// their own boxes, so anything else typed there is dropped; in weights and temperatures a
+// comma is a decimal point.
+function tidyNumber(input) {
+  let v = input.value;
+  if (input.classList.contains('whole')) v = v.replace(/\D/g, '');
+  else if (input.classList.contains('decimal')) {
+    v = v.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+    const dot = v.indexOf('.');
+    if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '');
+  }
+  if (v !== input.value) input.value = v;
+}
+$('builder').addEventListener('input', (e) => {
+  if (e.target.tagName !== 'INPUT') return;
+  tidyNumber(e.target);
+  fromBuilder();
+});
+$('builder').addEventListener('toggle', () => {
+  if (!$('builder').open) return;
+  const r = B.parse($('code').value);
+  if (r.ok) fillBuilder(r);
+});
+// Typing in the code while the form is open: refill the form if the code reads well
+function syncBuilderIfOpen() {
+  if (!$('builder').open) return;
+  const r = B.parse($('code').value);
+  if (r.ok) fillBuilder(r);
+}
+
+if (!Scale.BluetoothScale.supported()) {
+  $('unsupported').hidden = false;
+  $('connect').disabled = true;
+}
+if (new URLSearchParams(location.search).has('demo')) connect(true);
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+codeChanged();
+</script>
+</body>
+</html>
