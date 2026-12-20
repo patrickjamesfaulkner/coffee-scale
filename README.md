@@ -1,8 +1,8 @@
 # Coffee Scale
 
-A scale designed to fix the issues with my brewing.
+A scale designed to fix the issues with my brewing. 
 
-It's a pour-over scale with three load cells and a round touchscreen. It weighs the coffee, then guides the pour: by ratio, or step by step through a recipe. A web page on your phone adds and edits its recipes over Bluetooth, with no app to install.
+It's a pour-over scale  you can adde recipies to, with three load cells and a round touchscreen. It weighs the coffee, then guides the pour with a few options, by ratio, or step by step through a recipe. A web page on your phone can add or edit its recipes over Bluetooth, with no app to install.
 
 **Recipe page:** https://patrickjamesfaulkner.github.io/coffee-scale/ (or try it without the scale: [demo](https://patrickjamesfaulkner.github.io/coffee-scale/?demo))
 
@@ -39,22 +39,22 @@ The page needs **Chrome on Android**, or Chrome or Edge on a computer. Safari an
 | `45(10 swirl)` | A note for that pour |
 | `[45]` | Wait 45 seconds (`[1:05]` works too) |
 | `{2:20}` | The brew is finished by 2:20 |
-| words at the end | A note for every pour |
+| words at the end | Notes when pouring |
 
 On the scale, the pours scale to the coffee you actually weigh, and the times stay as written.
 
 ## The scale
 
-- **Board:** Waveshare ESP32-S3-Touch-AMOLED-1.75, with three load cells, each on its own HX711 amplifier.
+- **Board:** Waveshare ESP32-S3-Touch-AMOLED-1.75, with three generic 1kg load cells, each on its own HX711 amplifier.
 - **Modes:**
   - **Scale:** weight, flow rate and an auto-starting timer.
   - **Ratio:** pour to dose × ratio.
   - **Recipe:** follow a brew code step by step, with targets, countdowns and a pace marker.
-- **Settings:** a step-by-step calibration walkthrough, Bluetooth recipe upload, accent colour, sleep, and readout to 1, 0.1 or 0.01 g.
+- **Settings:** a step-by-step calibration walkthrough, Bluetooth recipe upload, accent colour, sleep, and options to change display weight digits to 1, 0.1 or 0.01 g.
 
 Parts, wiring, building, calibrating and using it are all in **[firmware/CoffeeScale/README.md](firmware/CoffeeScale/README.md)**.
 
-**Flashing it, in short:**
+**Flashing it:**
 1. Install the Arduino ESP32 core.
 2. Install the libraries listed in the firmware README.
 3. Copy `extras/lv_conf.h` into your Arduino libraries folder.
@@ -66,18 +66,4 @@ Parts, wiring, building, calibrating and using it are all in **[firmware/CoffeeS
    - PSRAM: **OPI PSRAM**
 5. Upload.
 
-## What's in this repository
 
-| Path | What it is |
-|---|---|
-| `index.html`, `brewcode.js`, `scale.js`, `sw.js`, `manifest.webmanifest`, `icon*` | The recipe page, as published by GitHub Pages |
-| `firmware/CoffeeScale/` | The scale's firmware (an Arduino sketch), its desktop tests, and the recipe page's source in `web/` |
-
-## Making changes
-
-- **The recipe page:** its source is `firmware/CoffeeScale/web/`.
-  - The published copy is the same files at the top of this repository.
-  - After changing a page file, upload it in both places (**Add file › Upload files**).
-  - GitHub Pages republishes in a minute or two. A phone can take about 10 minutes to see the change.
-- **The firmware:** open `firmware/CoffeeScale/` on GitHub, choose **Add file › Upload files**, and drag in the changed files.
-- **Tests:** `make -C firmware/CoffeeScale/tests` runs the firmware, touch-screen and page tests on a Mac (needs lvgl 9.2.2).
